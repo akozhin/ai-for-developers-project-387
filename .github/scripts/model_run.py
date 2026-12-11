@@ -34,7 +34,7 @@ def main():
     with tempfile.TemporaryDirectory() as isolated:
         environment = {
             "PATH": os.environ["PATH"],
-            "HOME": isolated,
+            "OPENCODE_CONFIG_DIR": isolated,
             "OPENROUTER_API_KEY": key,
             "OPENCODE_CONFIG_CONTENT": json.dumps({"share": "disabled", "permission": {"*": "deny"}}),
         }
