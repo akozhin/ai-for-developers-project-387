@@ -25,6 +25,18 @@ jobs:
     permissions:
       contents: read
       issues: write
+    services:
+      postgres:
+        image: ${{ !vars.APP_URL && !inputs.sample && 'postgres:18-alpine' || '' }}
+        env:
+          POSTGRES_USER: cal
+          POSTGRES_PASSWORD: cal
+          POSTGRES_DB: cal
+        options: >-
+          --health-cmd "pg_isready -U cal"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       GH_REPO: ${{ github.repository }}
     steps:
@@ -36,9 +48,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Start the isolated calendar if no deployment URL is configured
+        if: ${{ !vars.APP_URL && !inputs.sample }}
+        continue-on-error: true
+        env:
+          AUDIT_NETWORK: ${{ job.services.postgres.network }}
+        run: bash .github/scripts/start-calendar.sh cal-audit 8123 "$AUDIT_NETWORK"
       - name: Capture report
         env:
-          AUDIT_MODE: ${{ inputs.sample && 'sample' || 'live' }}
+          AUDIT_MODE: ${{ inputs.sample && 'sample' || vars.APP_URL && 'live' || 'local' }}
           APP_URL: ${{ vars.APP_URL }}
         run: |
           mkdir -p "$(dirname "$AUDIT_REPORT")"

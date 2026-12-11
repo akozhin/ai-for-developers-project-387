@@ -68,11 +68,17 @@ def collect(mode, destination):
             {"code": "home", "path": "/", "status": 503, "result": "failed"},
         ]}
     else:
-        target = target_url(os.environ.get("APP_URL", ""))
+        if mode == "local":
+            base = "http://127.0.0.1:8123"
+            target = f"изолированный календарь · {os.environ['GH_REPO']}"
+            revision = os.environ["GITHUB_SHA"]
+        else:
+            base = target = target_url(os.environ.get("APP_URL", ""))
+            revision = None
         opener = urllib.request.build_opener(NoRedirect)
         report = {
-            "mode": "live", "target": target,
-            "checks": [probe(opener, target, check) for check in CHECKS],
+            "mode": mode, "target": target, "revision": revision,
+            "checks": [probe(opener, base, check) for check in CHECKS],
         }
     Path(destination).write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
 
@@ -143,9 +149,12 @@ def publish(report_path, answer_path):
             outcomes.append(f"Найден существующий issue #{markers[marker]['number']} для {code}.")
             continue
         label = "Учебный аудит" if report["mode"] == "sample" else "Аудит календаря"
+        revision = report.get("revision")
+        version = f"Версия календаря: `{revision}`\n\n" if revision else ""
         body = (
             f"{marker}\n\n{label} · Цель: {report['target']}\n\n"
             f"Проверка: `{check['path']}` · HTTP {check['status']}\n\n"
+            f"{version}"
             f"Наблюдение: {title}\n\nСледующее действие: {action}\n\n"
             f"[Прогон и исходный отчёт]({run})\n"
         )
@@ -155,11 +164,11 @@ def publish(report_path, answer_path):
         ).strip()
         outcomes.append(f"Создан issue для {code} · {url}")
 
-    if report["mode"] == "live":
+    if report["mode"] != "sample":
         status = "-".join(item["result"] for item in report["checks"])
-        journal_marker = "<!-- calendar-audit:journal -->"
+        journal_marker = identity(report, "journal")
         status_marker = f"<!-- calendar-audit-status:{status} -->"
-        entry = f"{status_marker}\n\n{summary}\n\n[Прогон и исходный отчёт]({run})\n"
+        entry = f"{status_marker}\n\nЦель: {report['target']}\n\n{summary}\n\n[Прогон и исходный отчёт]({run})\n"
         if journal_marker not in markers:
             subprocess.run(
                 ["gh", "issue", "create", "--title", "Журнал аудита календаря", "--body-file", "-"],

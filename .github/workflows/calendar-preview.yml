@@ -39,26 +39,16 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Record the exact version and build the app
+      - name: Record the exact version
         run: |
           mkdir -p "$PREVIEW_DIR/evidence"
           actual=$(git rev-parse HEAD)
           printf '%s\n' "$actual" > "$PREVIEW_DIR/evidence/head-sha.txt"
           test "$actual" = "$EXPECTED_SHA"
-          docker build -t cal-preview .
       - name: Start app with fresh database
         env:
           PREVIEW_NETWORK: ${{ job.services.postgres.network }}
-        run: |
-          docker run -d --name cal-preview --network "$PREVIEW_NETWORK" \
-            -p 127.0.0.1:8123:8123 -e PORT=8123 \
-            -e DATABASE_URL=postgresql+asyncpg://cal:cal@postgres:5432/cal \
-            -e RUN_MIGRATIONS=true -e SEED_ON_START=true cal-preview
-          for attempt in {1..30}; do
-            if curl -fsS http://127.0.0.1:8123/health; then break; fi
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:8123/health
+        run: bash .github/scripts/start-calendar.sh cal-preview 8123 "$PREVIEW_NETWORK"
       - name: Run the independent browser check
         run: |
           cp .github/scripts/browser/*.cjs "$PREVIEW_DIR/"
