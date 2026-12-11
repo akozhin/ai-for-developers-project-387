@@ -1,6 +1,6 @@
 # Issue tracker: GitHub
 
-Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
+Issues and specs live in [akozhin/ai-for-developers-project-387](https://github.com/akozhin/ai-for-developers-project-387/issues). Use the `gh` CLI for all operations.
 
 ## Conventions
 

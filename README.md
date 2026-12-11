@@ -8,9 +8,9 @@
 Учебный проект Хекслета: https://ru.hexlet.io/programs/ai-for-developers
 Как это должно работать: https://files.hexlet.app/a/2ipc5m
 
-## Работающее приложение
+## Открыть приложение
 
-**https://cal-app-o4e2.onrender.com** — развёрнуто на Render (бесплатный план, Docker-образ из этого репозитория, регион Frankfurt). Страница владельца — [/admin](https://cal-app-o4e2.onrender.com/admin), контракт — [/docs](https://cal-app-o4e2.onrender.com/docs). Бесплатный сервис засыпает без трафика, поэтому первый запрос после паузы может занять около минуты; бесплатная БД существует 30 дней (до 9 ноября 2026).
+Для проверки используйте [локальный запуск](#установка-и-запуск). Адрес предыдущего размещения указан в [ADR-004](docs/adr/004-docker-render-deploy.md). У прежней БД был ограниченный срок работы.
 
 ## Как это выглядит
 
@@ -38,8 +38,8 @@
 Нужны `uv`, `pnpm` (Node 24), `make`, Docker (для PostgreSQL).
 
 ```bash
-git clone https://github.com/akozhin/ai-for-developers-project-386.git
-cd ai-for-developers-project-386
+git clone https://github.com/akozhin/ai-for-developers-project-387.git
+cd ai-for-developers-project-387
 make install        # зависимости backend, frontend и контракта
 make up             # PostgreSQL в Docker (порт 5432)
 make migrate        # применить миграции
@@ -150,3 +150,18 @@ Backend умеет подбирать слоты по фразе («на сле�
 ## О Хекслете
 
 [Хекслет](https://ru.hexlet.io/) — школа программирования: авторские программы обучения с практикой, поддержкой наставников и реальными проектами, которые остаются в резюме. Этот репозиторий — один из таких проектов.
+
+## Разработка через GitHub
+
+Агентские задачи используют OpenCode 1.19.6 и Claude Haiku 5.5 через OpenRouter. Публикация сессий отключена (`share: false` для GitHub App, `share: disabled` в конфигурации OpenCode). Комментарии GitHub видны аудитории репозитория. Секрет `OPENROUTER_API_KEY` хранится в Actions Secrets.
+
+| Воркфлоу | Запуск и результат |
+| --- | --- |
+| [OpenCode](.github/workflows/opencode.yml) | Новый комментарий доверенного человека, начинающийся с `/opencode` или `/oc`. Поддерживает обсуждение issue, обсуждение PR и комментарий к строке PR в этом репозитории. Ответ и изменения появляются в GitHub от App. |
+| [Триаж](.github/workflows/opencode-triage.yml) | Новое обращение с `needs-triage` от доверенного автора. App оставляет разбор в issue. |
+| [Авторевью](.github/workflows/opencode-review.yml) | Готовый к ревью PR из ветки этого репозитория, в том числе от OpenCode App. Читает [REVIEW.md](REVIEW.md), полное описание и diff, связанный контекст, историю обсуждения и доступные проверки. Публикует результат с SHA. |
+| [Браузерная проверка](.github/workflows/calendar-preview.yml) | Собирает точный head PR и проверяет бронирование в изолированном Docker с отдельной БД. Артефакт содержит head SHA, JSON с результатом и Playwright trace. |
+| [Аудит](.github/workflows/calendar-audit.yml) | Ежедневно в 06:17 МСК и вручную из `main`. Сохраняет HTTP-отчёт и анализ, публикует итог и заводит задачи по новым находкам. |
+| [CI](.github/workflows/ci.yml), [release-please](.github/workflows/release-please.yml) | CI выполняется на push и PR. Release-please читает Conventional Commits после push в `main`. |
+
+Прогоны и артефакты доступны во вкладке [Actions](https://github.com/akozhin/ai-for-developers-project-387/actions). Процедуры и примеры команд приведены в [инструкции по GitHub](docs/agents/github-workflows.md). Прежний ответ App доступен в [issue #9](https://github.com/akozhin/ai-for-developers-project-387/issues/9#issuecomment-6108994560).

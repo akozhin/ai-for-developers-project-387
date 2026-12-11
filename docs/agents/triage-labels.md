@@ -12,3 +12,5 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+
+For the GitHub agent, apply `needs-triage` when creating an incoming request. Published specifications use `specification`. Implementation tickets use `ready-for-agent` or `ready-for-human`. Set these labels at issue creation so the `issues: opened` workflow can route the issue before it invokes the model.

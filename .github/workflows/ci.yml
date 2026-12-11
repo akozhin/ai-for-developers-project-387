@@ -14,6 +14,15 @@ permissions:
   contents: read
 
 jobs:
+  automation:
+    name: Automation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py' -v
+
   contract:
     name: Contract
     runs-on: ubuntu-latest

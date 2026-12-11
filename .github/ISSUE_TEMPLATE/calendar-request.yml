@@ -1,0 +1,11 @@
+name: Обращение о календаре
+description: Опишите, что мешает записаться или работать с записями.
+labels: [needs-triage]
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: Что произошло
+      description: Укажите экран, шаги, ожидаемое и фактическое поведение. Уберите личные данные.
+    validations:
+      required: true

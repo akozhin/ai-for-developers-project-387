@@ -1,0 +1,63 @@
+name: calendar-audit
+
+on:
+  schedule:
+    - cron: '17 3 * * *' # 06:17 MSK
+  workflow_dispatch:
+    inputs:
+      sample:
+        description: Учебная находка для проверки создания задачи и дедупликации
+        type: boolean
+        default: false
+
+concurrency:
+  group: calendar-audit
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Set runner paths
+        run: |
+          echo "AUDIT_REPORT=$RUNNER_TEMP/calendar-audit/report.json" >> "$GITHUB_ENV"
+          echo "PROMPT_FILE=$RUNNER_TEMP/audit-prompt.txt" >> "$GITHUB_ENV"
+          echo "ANSWER_FILE=$RUNNER_TEMP/calendar-audit/analysis.json" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Capture report
+        env:
+          AUDIT_MODE: ${{ inputs.sample && 'sample' || 'live' }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          mkdir -p "$(dirname "$AUDIT_REPORT")"
+          python3 .github/scripts/audit.py collect "$AUDIT_MODE" "$AUDIT_REPORT"
+          python3 .github/scripts/audit.py prompt "$AUDIT_REPORT" "$PROMPT_FILE"
+      - name: Install pinned OpenCode
+        run: npm install --global opencode-ai@1.19.6
+      - name: Analyze report
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python3 .github/scripts/model_run.py "$PROMPT_FILE" "$ANSWER_FILE"
+      - name: Verify findings and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/audit.py publish "$AUDIT_REPORT" "$ANSWER_FILE"
+      - name: Preserve report and analysis
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calendar-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/calendar-audit/
+          if-no-files-found: warn

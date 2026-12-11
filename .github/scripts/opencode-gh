@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# OpenCode authenticates git with the GitHub App. Let project skills use the
+# same short-lived credential through gh without persisting it in gh config.
+set -euo pipefail
+header=$(git config --local --get http.https://github.com/.extraheader)
+prefix='AUTHORIZATION: basic '
+[[ "$header" == "$prefix"* ]]
+decoded=$(printf '%s' "${header#"$prefix"}" | base64 --decode)
+[[ "$decoded" == x-access-token:* ]]
+GH_TOKEN="${decoded#x-access-token:}" exec "$OPENCODE_REAL_GH" "$@"
