@@ -1,0 +1,93 @@
+name: opencode-review
+run-name: >-
+  ${{ (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.user.login == 'opencode-agent[bot]' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))) && format('OpenCode review #{0}', github.event.pull_request.number) || 'OpenCode ignored PR' }}
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  review:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (github.event.pull_request.user.login == 'opencode-agent[bot]' ||
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: opencode-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      statuses: read
+      issues: read
+      pull-requests: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.pull_request.number }}
+      CHECKED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Set runner paths
+        run: |
+          echo "PROMPT_FILE=$RUNNER_TEMP/review-prompt.txt" >> "$GITHUB_ENV"
+          echo "ANSWER_FILE=$RUNNER_TEMP/review-answer.txt" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          # Use the reviewed tooling and criteria already on main.
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Check PR source and budget
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/agent_gate.py review
+      - name: Collect PR, issues, approval, comments, CI and exact diff
+        if: steps.gate.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/review_context.py
+      - name: Install pinned OpenCode
+        if: steps.gate.outputs.allowed == 'true'
+        run: npm install --global opencode-ai@1.19.6
+      - name: Generate independent review
+        if: steps.gate.outputs.allowed == 'true'
+        id: model
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          result=0
+          python3 .github/scripts/model_run.py "$PROMPT_FILE" "$ANSWER_FILE" || result=$?
+          case "$result" in
+            0) ;;
+            22) echo "reason=infra" >> "$GITHUB_OUTPUT" ;;
+            124) echo "reason=timeout" >> "$GITHUB_OUTPUT" ;;
+            *) echo "reason=agent_failed" >> "$GITHUB_OUTPUT" ;;
+          esac
+          exit "$result"
+      - name: Publish for the checked SHA
+        if: steps.gate.outputs.allowed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          actual=$(gh api "repos/$GH_REPO/pulls/$NUMBER" --jq .head.sha)
+          if [[ "$actual" != "$CHECKED_SHA" ]]; then exit 0; fi
+          {
+            printf '## Независимое ревью OpenCode\n\nSHA: `%s` · [Лог Actions](%s/%s/actions/runs/%s)\n\n' \
+              "$CHECKED_SHA" "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
+            head -c 40000 "$ANSWER_FILE"
+          } > "$RUNNER_TEMP/review-comment.md"
+          gh pr comment "$NUMBER" --body-file "$RUNNER_TEMP/review-comment.md"
+      - name: Report to the maintainer
+        if: >-
+          always() && !cancelled() &&
+          (steps.gate.outputs.reason == 'limit_exhausted' || failure())
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ steps.gate.outputs.reason || steps.model.outputs.reason || 'infra' }}
+        run: python3 .github/scripts/agent_gate.py report

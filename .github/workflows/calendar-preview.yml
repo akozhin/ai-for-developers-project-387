@@ -1,0 +1,67 @@
+name: calendar-preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calendar-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  booking-preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cal
+          POSTGRES_PASSWORD: cal
+          POSTGRES_DB: cal
+        options: >-
+          --health-cmd "pg_isready -U cal"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Set runner paths
+        run: |
+          echo "PREVIEW_DIR=$RUNNER_TEMP/calendar-preview" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Record the exact version
+        run: |
+          mkdir -p "$PREVIEW_DIR/evidence"
+          actual=$(git rev-parse HEAD)
+          printf '%s\n' "$actual" > "$PREVIEW_DIR/evidence/head-sha.txt"
+          test "$actual" = "$EXPECTED_SHA"
+      - name: Start app with fresh database
+        env:
+          PREVIEW_NETWORK: ${{ job.services.postgres.network }}
+        run: bash .github/scripts/start-calendar.sh cal-preview 8123 "$PREVIEW_NETWORK"
+      - name: Run the independent browser check
+        run: |
+          cp .github/scripts/browser/*.cjs "$PREVIEW_DIR/"
+          cd "$PREVIEW_DIR"
+          npm install --no-audit --no-fund --save-exact @playwright/test@1.56.1
+          ./node_modules/.bin/playwright install --with-deps chromium
+          ./node_modules/.bin/playwright test --config playwright.config.cjs
+      - name: Capture app logs on error
+        if: failure()
+        run: docker logs cal-preview || true
+      - name: Upload version, test result and trace
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calendar-preview-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/calendar-preview/evidence/
