@@ -1,3 +1,4 @@
+import io
 import json
 import unittest
 from unittest.mock import patch
@@ -89,6 +90,13 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(model_run.answer_from_events(stream), "Результат")
         with self.assertRaises(ValueError):
             model_run.answer_from_events(stream + '\n{"type":"error"}')
+
+    def test_expired_key_is_reported_without_echoing_provider_output(self):
+        diagnostic = "APIError: API key expired. internal-only-details"
+        with patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            self.assertEqual(model_run.report_failure(diagnostic), 22)
+        self.assertIn("OPENROUTER_API_KEY", stderr.getvalue())
+        self.assertNotIn("internal-only-details", stderr.getvalue())
 
 
 if __name__ == "__main__":
